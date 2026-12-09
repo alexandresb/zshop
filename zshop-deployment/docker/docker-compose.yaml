@@ -1,0 +1,259 @@
+services:
+
+  zshop-postgres:
+    image: postgres:16
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    container_name: zshop-postgres
+    environment:
+      POSTGRES_USER: zshop
+      POSTGRES_PASSWORD: zshop
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U zshop -d postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  zshop-zookeeper:
+    image: "eventuateio/eventuate-zookeeper:${EVENTUATE_ZOOKEEPER_IMAGE_VERSION?}"
+    container_name: zshop-zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  zshop-kafka:
+    image: "eventuateio/eventuate-kafka:${EVENTUATE_MESSAGING_KAFKA_IMAGE_VERSION?}"
+    container_name: zshop-kafka
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    depends_on:
+      - zshop-zookeeper
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_LISTENERS: LC://zshop-kafka:29092,LX://zshop-kafka:9092
+      KAFKA_ADVERTISED_LISTENERS: LC://zshop-kafka:29092,LX://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: LC:PLAINTEXT,LX:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: LC
+      KAFKA_ZOOKEEPER_CONNECT: zshop-zookeeper:2181
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  zshop-cdc:
+    image: "eventuateio/eventuate-cdc-service:${EVENTUATE_CDC_IMAGE_VERSION?}"
+    container_name: zshop-cdc
+    ports:
+      - "8099:8080"
+    depends_on:
+      # Dépendances techniques directes du CDC
+      zshop-postgres:
+        condition: service_healthy
+      zshop-kafka:
+        condition: service_started
+      # Coordination et élection de leader des readers CDC, y compris dans une configuration mono-instance.
+      zshop-zookeeper:
+        condition: service_started
+
+      # Attente de l'initialisation des tables
+      # Eventuate par les migrations Flyway
+      zshop-checkout-orchestrator:
+        condition: service_healthy
+      zshop-order-placement:
+        condition:  service_healthy
+      zshop-catalog-management:
+        condition: service_healthy
+      zshop-payment-processing:
+        condition: service_healthy
+    environment:
+      EVENTUATELOCAL_KAFKA_BOOTSTRAP_SERVERS: zshop-kafka:29092
+      EVENTUATELOCAL_ZOOKEEPER_CONNECTION_STRING: zshop-zookeeper:2181
+
+      EVENTUATE_CDC_READER_CHECKOUTREADER_TYPE: polling
+      EVENTUATE_CDC_READER_CHECKOUTREADER_DATASOURCEURL: jdbc:postgresql://zshop-postgres:5432/zshop_checkout_db
+      EVENTUATE_CDC_READER_CHECKOUTREADER_DATASOURCEUSERNAME: zshop
+      EVENTUATE_CDC_READER_CHECKOUTREADER_DATASOURCEPASSWORD: zshop
+      EVENTUATE_CDC_READER_CHECKOUTREADER_DATASOURCEDRIVERCLASSNAME: org.postgresql.Driver
+      EVENTUATE_CDC_READER_CHECKOUTREADER_LEADERSHIPLOCKPATH: /eventuatelocal/cdc/leader/checkout
+      EVENTUATE_CDC_READER_CHECKOUTREADER_OUTBOXID: 1
+
+      EVENTUATE_CDC_READER_ORDERREADER_TYPE: polling
+      EVENTUATE_CDC_READER_ORDERREADER_DATASOURCEURL: jdbc:postgresql://zshop-postgres:5432/zshop_order_db
+      EVENTUATE_CDC_READER_ORDERREADER_DATASOURCEUSERNAME: zshop
+      EVENTUATE_CDC_READER_ORDERREADER_DATASOURCEPASSWORD: zshop
+      EVENTUATE_CDC_READER_ORDERREADER_DATASOURCEDRIVERCLASSNAME: org.postgresql.Driver
+      EVENTUATE_CDC_READER_ORDERREADER_LEADERSHIPLOCKPATH: /eventuatelocal/cdc/leader/order
+      EVENTUATE_CDC_READER_ORDERREADER_OUTBOXID: 2
+
+      EVENTUATE_CDC_READER_CATALOGREADER_TYPE: polling
+      EVENTUATE_CDC_READER_CATALOGREADER_DATASOURCEURL: jdbc:postgresql://zshop-postgres:5432/zshop_catalog_db
+      EVENTUATE_CDC_READER_CATALOGREADER_DATASOURCEUSERNAME: zshop
+      EVENTUATE_CDC_READER_CATALOGREADER_DATASOURCEPASSWORD: zshop
+      EVENTUATE_CDC_READER_CATALOGREADER_DATASOURCEDRIVERCLASSNAME: org.postgresql.Driver
+      EVENTUATE_CDC_READER_CATALOGREADER_LEADERSHIPLOCKPATH: /eventuatelocal/cdc/leader/catalog
+      EVENTUATE_CDC_READER_CATALOGREADER_OUTBOXID: 3
+
+      EVENTUATE_CDC_READER_PAYMENTREADER_TYPE: polling
+      EVENTUATE_CDC_READER_PAYMENTREADER_DATASOURCEURL: jdbc:postgresql://zshop-postgres:5432/zshop_payment_db
+      EVENTUATE_CDC_READER_PAYMENTREADER_DATASOURCEUSERNAME: zshop
+      EVENTUATE_CDC_READER_PAYMENTREADER_DATASOURCEPASSWORD: zshop
+      EVENTUATE_CDC_READER_PAYMENTREADER_DATASOURCEDRIVERCLASSNAME: org.postgresql.Driver
+      EVENTUATE_CDC_READER_PAYMENTREADER_LEADERSHIPLOCKPATH: /eventuatelocal/cdc/leader/payment
+      EVENTUATE_CDC_READER_PAYMENTREADER_OUTBOXID: 4
+
+      EVENTUATE_CDC_PIPELINE_CHECKOUTPIPELINE_TYPE: eventuate-tram
+      EVENTUATE_CDC_PIPELINE_CHECKOUTPIPELINE_READER: checkoutreader
+      EVENTUATE_CDC_PIPELINE_CHECKOUTPIPELINE_EVENTUATEDATABASESCHEMA: eventuate
+      EVENTUATE_CDC_PIPELINE_CHECKOUTPIPELINE_SOURCETABLENAME: message
+
+      EVENTUATE_CDC_PIPELINE_ORDERPIPELINE_TYPE: eventuate-tram
+      EVENTUATE_CDC_PIPELINE_ORDERPIPELINE_READER: orderreader
+      EVENTUATE_CDC_PIPELINE_ORDERPIPELINE_EVENTUATEDATABASESCHEMA: eventuate
+      EVENTUATE_CDC_PIPELINE_ORDERPIPELINE_SOURCETABLENAME: message
+
+      EVENTUATE_CDC_PIPELINE_CATALOGPIPELINE_TYPE: eventuate-tram
+      EVENTUATE_CDC_PIPELINE_CATALOGPIPELINE_READER: catalogreader
+      EVENTUATE_CDC_PIPELINE_CATALOGPIPELINE_EVENTUATEDATABASESCHEMA: eventuate
+      EVENTUATE_CDC_PIPELINE_CATALOGPIPELINE_SOURCETABLENAME: message
+
+      EVENTUATE_CDC_PIPELINE_PAYMENTPIPELINE_TYPE: eventuate-tram
+      EVENTUATE_CDC_PIPELINE_PAYMENTPIPELINE_READER: paymentreader
+      EVENTUATE_CDC_PIPELINE_PAYMENTPIPELINE_EVENTUATEDATABASESCHEMA: eventuate
+      EVENTUATE_CDC_PIPELINE_PAYMENTPIPELINE_SOURCETABLENAME: message
+
+  zshop-checkout-orchestrator:
+    depends_on:
+      zshop-postgres:
+        condition: service_healthy
+      zshop-kafka:
+        condition: service_started
+    image: zshop-checkout-orchestrator:latest
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    container_name: zshop-checkout-orchestrator
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://zshop-postgres:5432/zshop_checkout_db
+      SPRING_DATASOURCE_USERNAME: zshop
+      SPRING_DATASOURCE_PASSWORD: zshop
+      EVENTUATELOCAL_KAFKA_BOOTSTRAP_SERVERS: zshop-kafka:29092
+      #configuration Tiny Health Checker
+      THC_PORT: "9002"
+      THC_PATH: /actuator/health/readiness
+      BPL_JVM_THREAD_COUNT: "100"
+      BPL_JVM_HEAD_ROOM: "10"
+    ports:
+      - "9002:9002"
+    #configuration de l'exécution du test de santé par THC
+    healthcheck:
+      test: [ "CMD", "/workspace/health-check" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  zshop-order-placement:
+    depends_on:
+      zshop-postgres:
+        condition: service_healthy
+      zshop-kafka:
+        condition: service_started
+    image: zshop-order-placement:latest
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    container_name: zshop-order-placement
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://zshop-postgres:5432/zshop_order_db
+      SPRING_DATASOURCE_USERNAME: zshop
+      SPRING_DATASOURCE_PASSWORD: zshop
+      EVENTUATELOCAL_KAFKA_BOOTSTRAP_SERVERS: zshop-kafka:29092
+      #configuration Tiny Health Checker
+      THC_PORT: "9004"
+      THC_PATH: /actuator/health/readiness
+      BPL_JVM_THREAD_COUNT: "100"
+      BPL_JVM_HEAD_ROOM: "10"
+    ports:
+      - "9004:9004"
+    healthcheck:
+      test: [ "CMD", "/workspace/health-check" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  zshop-catalog-management:
+    depends_on:
+      zshop-postgres:
+        condition: service_healthy
+      zshop-kafka:
+        condition: service_started
+    image: zshop-catalog-management:latest
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    container_name: zshop-catalog-management
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://zshop-postgres:5432/zshop_catalog_db
+      SPRING_DATASOURCE_USERNAME: zshop
+      SPRING_DATASOURCE_PASSWORD: zshop
+      EVENTUATELOCAL_KAFKA_BOOTSTRAP_SERVERS: zshop-kafka:29092
+      ZSHOP_CATALOG_TESTDATA_ENABLED: "true"
+      #configuration pour indiquer à Tiny Health Checker l'EP de santé à sonder
+      #pour déterminer si cette app containerisée est prête à recevoir du trafic.
+      THC_PORT: "9001"
+      THC_PATH: /actuator/health/readiness
+      BPL_JVM_THREAD_COUNT: "100"
+      BPL_JVM_HEAD_ROOM: "10"
+    ports:
+      - "9001:9001"
+    #configuration de l'exécution du test de santé par THC
+    healthcheck:
+      test: [ "CMD", "/workspace/health-check" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  zshop-payment-processing:
+    depends_on:
+      zshop-postgres:
+        condition: service_healthy
+      zshop-kafka:
+        condition: service_started
+    image: zshop-payment-processing:latest
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    container_name: zshop-payment-processing
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://zshop-postgres:5432/zshop_payment_db
+      SPRING_DATASOURCE_USERNAME: zshop
+      SPRING_DATASOURCE_PASSWORD: zshop
+      EVENTUATELOCAL_KAFKA_BOOTSTRAP_SERVERS: zshop-kafka:29092
+      THC_PORT: "9003"
+      THC_PATH: /actuator/health/readiness
+      BPL_JVM_THREAD_COUNT: "100"
+      BPL_JVM_HEAD_ROOM: "10"
+    ports:
+      - "9003:9003"
+    healthcheck:
+      test: [ "CMD", "/workspace/health-check" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s

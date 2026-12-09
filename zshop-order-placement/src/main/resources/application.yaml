@@ -1,0 +1,51 @@
+server:
+  port: 9004
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 20
+spring:
+  application:
+    name: zshop-order-placement
+  datasource:
+    url: jdbc:postgresql://localhost:5432/zshop_order_db
+    username: zshop
+    password: zshop
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 5
+  jpa:
+    hibernate:
+      ddl-auto: validate #pour valider le mapping lors du démarrage de l'application
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+
+#Configuration de l'actuator de santé
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # la val db permet d'agréger dans l'état "readiness" un test de connexion à la BDD
+      group:
+        readiness:
+          include: readinessState, db
+          show-details: always
+
+zshop:
+  messaging:
+    listening-destination: order-destination
+
+eventuatelocal:
+  kafka:
+    bootstrap:
+      servers: localhost:9092
+
+eventuate:
+  database:
+    schema: eventuate
+  outbox:
+    id: 2

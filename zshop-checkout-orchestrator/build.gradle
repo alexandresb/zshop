@@ -1,0 +1,69 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.5.14'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.zshop'
+version = '0.0.1-SNAPSHOT'
+
+ext {
+	eventuatePlatformVersion = '2026.0.RELEASE'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+//configuration Buildpacks
+bootBuildImage{
+	imageName = "${project.name}"
+	//la deuxième clé permet d'activer / d'intégrer le petit exé Paketo de test de santé http
+	environment = [
+			"BP_JVM_VERSION" : "21.*",
+			"BP_HEALTH_CHECKER_ENABLED": "true"
+	]
+	//récupération du Buildpack pour intégrer l'exe health-checker dans une couche de l'image construite
+	buildpacks = [
+			"urn:cnb:builder:paketo-buildpacks/java",
+			"docker.io/paketobuildpacks/health-checker:latest"
+	]
+
+	docker{
+		publishRegistry {
+			username = project.findProperty("registryUsername")
+			password = project.findProperty("registryToken")
+			url = project.findProperty("registryURL")
+		}
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	// BOM Eventuate Platform
+	implementation platform("io.eventuate.platform:eventuate-platform-dependencies:$eventuatePlatformVersion")
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	//Jakarta Bean Validation
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// Saga orchestrator
+	implementation 'io.eventuate.tram.sagas:eventuate-tram-sagas-spring-orchestration-simple-dsl-starter'
+	// Transport JDBC + Kafka en un seul artefact
+	runtimeOnly 'io.eventuate.tram.core:eventuate-tram-spring-jdbc-kafka'
+	//Intégration d'Actuator pour exposer l'état de santé de l'application
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+	runtimeOnly 'org.flywaydb:flyway-core'
+	runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}

@@ -1,0 +1,49 @@
+server:
+  port: 9002
+  tomcat:
+    threads:
+      min-spare: 2 #nb min de thread toujours presents dans le pool, donc créés au démarrage
+      max: 20 #nb max de threads dans le pool - au-delà, les requêtes http sont mises en queue
+spring:
+  application:
+    name: zshop-checkout-orchestrator
+  datasource:
+    url: jdbc:postgresql://localhost:5432/zshop_checkout_db
+    username: zshop
+    password: zshop
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 5
+  #permet d'éviter une erreur silencieuse à l'exécution due à un mauvais nommage des fichiers sql Flyway
+  flyway:
+    validate-migration-naming: true
+
+#configuration de l'Actuator de santé
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      # la val db permet d'agréger dans l'état "readiness" un test de connexion à la BDD
+      group:
+        readiness:
+          include: readinessState, db
+          show-details: always
+
+zshop:
+  messaging:
+    order-destination: order-destination
+    catalog-destination: catalog-destination
+    payment-destination: payment-destination
+
+eventuatelocal:
+  kafka:
+    bootstrap:
+      servers: localhost:9092
+
+eventuate:
+  database:
+    schema: eventuate
+  outbox:
+    id: 1
