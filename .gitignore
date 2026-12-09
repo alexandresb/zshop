@@ -1,0 +1,19 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Gradle
+.gradle/
+
+# Logs et fichiers temporaires
+*.log
+.pids/
+
+# Configuration locale potentiellement sensible
+.env
+.env.*
+!.env.example
+
+# Configuration Docker de démonstration
+!/zshop-deployment/docker/.env
