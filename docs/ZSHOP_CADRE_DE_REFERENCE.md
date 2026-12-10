@@ -20,9 +20,11 @@ Décisions établies :
 
 ```text
 zshop/
-├── docs/
-├── .gitignore, .gitattributes
+├── .gitignore
+├── .gitattributes
 ├── README.md
+├── docs/
+│   └── ZSHOP_CADRE_DE_REFERENCE.md
 ├── zshop-checkout-orchestrator/
 ├── zshop-order-placement/
 ├── zshop-catalog-management/
