@@ -11,9 +11,8 @@
 .pids/
 
 # Configuration locale potentiellement sensible
-.env
-.env.*
-!.env.example
+.env.local
+.env.secrets
 
-# Configuration Docker de démonstration
-!/zshop-deployment/docker/.env
+# Windows metadata (WSL)
+*:Zone.Identifier
