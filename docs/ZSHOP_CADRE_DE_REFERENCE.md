@@ -233,7 +233,7 @@ Quatre bases logiques PostgreSQL, toutes initialisées par migrations Flyway :
 | `zshop-kafka` | `eventuateio/eventuate-kafka:0.21.0.BUILD-SNAPSHOT` | 9092, 29092 |
 | `zshop-cdc` | `eventuateio/eventuate-cdc-service:0.19.0.RELEASE` | 8099 → 8080 |
 
-Les tags des trois images Eventuate sont définis dans `docker/.env`. Kafka utilise ZooKeeper (pas KRaft). Le listener `LX` annonce `localhost:9092` aux clients hôte ; `LC` annonce `zshop-kafka:29092` aux clients du réseau Docker.
+Les tags des trois images Eventuate sont définis dans `docker/.env`. Kafka utilise ZooKeeper (pas KRaft). Via le listener `LX`, le broker communique l'adresse `localhost:9092` aux clients s'exécutant localement sur l'hôte ; via le listener `LC`, il communique l'adresse `zshop-kafka:29092` aux clients s'exécutant au sein du réseau Docker.
 
 Le script `postgres/init/create-database.sql` crée les quatre bases logiques. Chaque microservice reste propriétaire de ses migrations Flyway, y compris les tables techniques Eventuate.
 
