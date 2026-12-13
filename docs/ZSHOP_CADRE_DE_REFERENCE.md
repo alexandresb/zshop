@@ -60,7 +60,9 @@ Les quatre applications sont des **projets Gradle distincts**, avec leur propre 
 
 Les dépendances, paramètres et propriétés de configuration sont ceux des `build.gradle`, `application.yaml`, des deux fichiers Compose et du `.env` du dépôt.
 
-## 3. Services, ports et responsabilités
+## 3. Architecture applicative
+
+### Services, ports et responsabilités
 
 | Service | Port hôte | Base | Responsabilité                                                      |
 |---|---:|---|---------------------------------------------------------------------|
@@ -69,7 +71,14 @@ Les dépendances, paramètres et propriétés de configuration sont ceux des `bu
 | `zshop-catalog-management` | **9001** | `zshop_catalog_db` | Agrégat `Item`, stock disponible et `StockReservation`              |
 | `zshop-payment-processing` | **9003** | `zshop_payment_db` | Agrégat `Payment`, simulation de l'invocation PSP et reply différée |
 
-Flux conceptuel :
+### Vue logique des interactions applicatives
+
+![Scénario nominal de la saga ZShop](./zshop-saga-workflow.svg)
+
+Vue logique des interactions applicatives dans le cadre du scénario nominal de la saga. Les interactions principales sont numérotées. Les replies des participants sont représentées par des relations de type Flow. Le sens des flèches indique le sens de circulation des messages. Les mécanismes de communication sous-jacents (Eventuate Tram et Kafka) ne sont volontairement pas représentés.
+Le PSP n'est pas implémenté dans le POC. La création de la session de paiement (étape 5) est simulée au sein de Payment Processing. L'acte de paiement (étape 7) n'est pas implémenté. La notification du résultat du paiement par le PSP (étape 8) est simulée par une requête HTTP POST vers le webhook de Payment Processing.
+
+### Flux conceptuel de l'orchestration
 
 ```text
 Client HTTP
@@ -87,7 +96,7 @@ Checkout Orchestrator (CheckoutSaga)
 
 **Attention :** les flèches portant des commandes Saga sont des échanges **Eventuate**, non des appels REST entre microservices. Les GET HTTP exposés par les participants servent notamment à l'observation et aux tests.
 
-### Canaux de commandes
+### Canaux de commandes et de replies
 
 - `order-destination`
 - `catalog-destination`
