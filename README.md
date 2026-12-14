@@ -120,3 +120,7 @@ Le scénario 1 consomme du stock à chaque exécution. Pour retrouver les donné
 Le [cadre de référence technique et fonctionnel](docs/ZSHOP_CADRE_DE_REFERENCE.md) détaille les contrats HTTP, les invariants métier, la définition de la saga, les compensations, les configurations de déploiement et les tests.
 
 Les identifiants de connexion fournis sont destinés uniquement à l'environnement local de démonstration. Ce POC n'est pas destiné à un déploiement en production.
+
+## Ressources documentaires
+
+La [bibliographie et webographie](docs/biblio.md) recense les principales ressources utilisées pour la conception et la réalisation de ce POC.
