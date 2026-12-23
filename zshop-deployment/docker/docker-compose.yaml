@@ -257,3 +257,30 @@ services:
       timeout: 3s
       retries: 12
       start_period: 30s
+
+  zshop-edge:
+    image: zshop-edge:latest
+    pull_policy: never
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    container_name: zshop-edge
+    environment:
+      CATALOG_MANAGEMENT_URL: http://zshop-catalog-management:9001
+      CHECKOUT_ORCHESTRATOR_URL: http://zshop-checkout-orchestrator:9002
+      PAYMENT_PROCESSING_URL: http://zshop-payment-processing:9003
+      ORDER_PLACEMENT_URL: http://zshop-order-placement:9004
+      THC_PORT: "9000"
+      THC_PATH: /actuator/health/readiness
+      JAVA_TOOL_OPTIONS: "-Dreactor.netty.ioWorkerCount=4"
+      BPL_JVM_THREAD_COUNT: "100"
+      BPL_JVM_HEAD_ROOM: "10"
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: [ "CMD", "/workspace/health-check" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s

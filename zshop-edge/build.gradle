@@ -1,0 +1,68 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.zshop'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+//configuration Buildpacks
+bootBuildImage{
+	imageName = "${project.name}"
+	//la deuxième clé permet d'activer / d'intégrer le petit exé Paketo de test de santé http
+environment = [
+		"BP_JVM_VERSION" : "21.*",
+		"BP_HEALTH_CHECKER_ENABLED": "true"
+]
+//récupération du Buildpack pour intégrer l'exe health-checker dans une couche de l'image construite
+buildpacks = [
+		"urn:cnb:builder:paketo-buildpacks/java",
+		"docker.io/paketobuildpacks/health-checker:latest"
+]
+
+docker{
+	publishRegistry {
+		username = project.findProperty("registryUsername")
+		password = project.findProperty("registryToken")
+		url = project.findProperty("registryURL")
+	}
+}
+}
+
+repositories {
+	mavenCentral()
+}
+
+ext {
+	set('springCloudVersion', "2026.0.0")
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
+	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+	testImplementation 'io.projectreactor:reactor-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+dependencyManagement {
+	imports {
+		mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+
+//limitation du nombre de threads workers lors de l'exe local
+tasks.named('bootRun') {
+	systemProperty 'reactor.netty.ioWorkerCount', '4'
+}

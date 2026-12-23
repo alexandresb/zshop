@@ -73,7 +73,7 @@ start_service() {
 }
 
 # Les deux modes (microservices locaux vs full container ) partagent les mêmes ports et noms de conteneurs.
-for port in 9001 9002 9003 9004; do
+for port in 9000 9001 9002 9003 9004; do
   if (echo > /dev/tcp/localhost/"$port") >/dev/null 2>&1; then
     echo "Port $port déjà utilisé : arrêter ZShop avant de changer de mode." >&2
     exit 1
@@ -113,11 +113,15 @@ start_service "zshop-checkout-orchestrator" \
 start_service "zshop-payment-processing" \
               "payment-processing.pid"
 
+start_service "zshop-edge" \
+              "zshop-edge.pid"
+
 
 wait_for_readiness 9001 "zshop-catalog-management"
 wait_for_readiness 9002 "zshop-checkout-orchestrator"
 wait_for_readiness 9003 "zshop-payment-processing"
 wait_for_readiness 9004 "zshop-order-placement"
+wait_for_readiness 9000 "zshop-edge"
 
 echo
 echo "=== Démarrage du CDC ==="

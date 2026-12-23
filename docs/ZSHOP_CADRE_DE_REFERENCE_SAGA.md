@@ -1,8 +1,9 @@
-# ZShop — Cadre de référence technique et fonctionnel
+# ZShop — Cadre de référence technique et fonctionnel de la saga
+*Ce document couvre uniquement la partie saga orchestrée de ZShop.*
 
-## 1. Périmètre et principes figés
+## 1. Périmètre et principes
 
-**ZShop** est un POC Java/Spring Boot d'**orchestration de saga** avec **Eventuate Tram Sagas**, autour d'un processus de checkout. Il contient **une unique saga**, `CheckoutSaga`, et **quatre microservices**. L'objectif est de démontrer la coordination distribuée et les compensations, sans ajouter de mécanismes de production non nécessaires.
+Le périmètre couvre uniquement le POC Java/Spring Boot d'**orchestration de saga** avec **Eventuate Tram Sagas**, autour d'un processus de checkout. Il contient **une unique saga**, `CheckoutSaga`, et **quatre microservices**. L'objectif est de démontrer la coordination distribuée et les compensations, sans ajouter de mécanismes de production non nécessaires.
 
 Décisions établies :
 
@@ -16,7 +17,7 @@ Décisions établies :
 - La gestion exhaustive des pannes, supervision, relance manuelle, DLQ, authentification PSP et autres sujets de résilience ne font **pas** partie de cette version.
 
 ## 2. Arborescence de travail
-
+*L'arborescence présente uniquement les éléments impliqués dans la saga.*
 
 ```text
 zshop/
@@ -24,7 +25,7 @@ zshop/
 ├── .gitattributes
 ├── README.md
 ├── docs/
-│   └── ZSHOP_CADRE_DE_REFERENCE.md
+│   └── ZSHOP_CADRE_DE_REFERENCE_SAGA.md
 ├── zshop-checkout-orchestrator/
 ├── zshop-order-placement/
 ├── zshop-catalog-management/
@@ -77,6 +78,7 @@ Les dépendances, paramètres et propriétés de configuration sont ceux des `bu
 
 Vue logique des interactions applicatives dans le cadre du scénario nominal de la saga. Les interactions principales sont numérotées. Les replies des participants sont représentées par des relations de type Flow. Le sens des flèches indique le sens de circulation des messages. Les mécanismes de communication sous-jacents (Eventuate Tram et Kafka) ne sont volontairement pas représentés.
 Le PSP n'est pas implémenté dans le POC. La création de la session de paiement (étape 5) est simulée au sein de Payment Processing. L'acte de paiement (étape 7) n'est pas implémenté. La notification du résultat du paiement par le PSP (étape 8) est simulée par une requête HTTP POST vers le webhook de Payment Processing.
+cette vue logique présente uniquement les interactions de la saga.
 
 ### Flux conceptuel de l'orchestration
 
@@ -305,16 +307,19 @@ management:
 - `/actuator/health/readiness` : `readinessState` et `db` ; HTTP 200 si `UP`, HTTP 503 si `DOWN`.
 - La sonde readiness sert de barrière avant le démarrage du CDC ; elle ne sonde ni Kafka ni le CDC. Elle indique si le service est prêt à recevoir du trafic
 
-### 7.4. Deux modes de déploiement validés
+### 7.4. Deux modes de déploiement validés - périmètre saga
+
+Pour les procédures de déploiement global de ZShop, incluant la gateway, se référer au [README](../README.md). Les éléments suivants décrivent les spécificités du périmètre saga.
+
 
 | | Mode local | Mode entièrement conteneurisé |
 |---|---|---|
 | Compose | `docker-compose-local.yaml` | `docker-compose.yaml` |
-| Conteneurs | 4 (infrastructure) | 8 (infrastructure + applications) |
+| Conteneurs du périmètre saga | 4 (infrastructure) | 8 (infrastructure + applications métier) |
 | Applications | `./gradlew bootRun` | Images OCI construites localement |
 | Orchestration du démarrage | `start-zshop-local.sh` | Docker Compose |
 | Sonde applicative | curl, HTTP 200 | THC, code de retour 0 |
-| Démarrage CDC | Après les quatre readiness | Après les quatre `service_healthy` |
+| Démarrage CDC | Après les readiness applicatives(la gateway zshop-edge est démarrée dans le script global) | Après les quatre `service_healthy` |
 | Arrêt nominal | `stop-zshop-local.sh` | `docker compose down -v` |
 
 Les modes sont **exclusifs**.
@@ -329,7 +334,7 @@ buildpacks = [
 ]
 ```
 
-Les quatre services applicatifs utilisent `pull_policy: never`. Chaque conteneur configure `THC_PORT` avec son port HTTP et `THC_PATH: /actuator/health/readiness`.
+Les services applicatifs utilisent `pull_policy: never`. Chaque conteneur configure `THC_PORT` avec son port HTTP et `THC_PATH: /actuator/health/readiness`.
 
 ```yaml
 healthcheck:
@@ -346,21 +351,13 @@ Dépendances Compose :
 |---|---|---|
 | Kafka | — | ZooKeeper |
 | Chaque microservice | PostgreSQL | Kafka |
-| CDC | PostgreSQL et les quatre microservices | Kafka et ZooKeeper |
+| CDC | PostgreSQL et les microservices | Kafka et ZooKeeper |
 
 Les dépendances techniques directes du CDC restent déclarées malgré leur redondance transitive pour l'ordre nominal de démarrage. Les quatre dépendances applicatives assurent l'attente de l'initialisation Flyway.
 
 PostgreSQL : `pg_isready -h 127.0.0.1 -U zshop -d postgres` ; intervalle 10 s, timeout 5 s, 10 tentatives. Aucun healthcheck supplémentaire pour Kafka, ZooKeeper ou CDC : leur état `Started` ne garantit pas la disponibilité effective de leur service.
 
-Construction des images, depuis la racine du dépôt local (à renouveler après modification des applications) :
-
-```bash
-for project in zshop-catalog-management zshop-checkout-orchestrator \
-               zshop-payment-processing zshop-order-placement
-do
-  (cd "$project" && ./gradlew bootBuildImage) || exit 1
-done
-```
+Pour la construction des images, depuis la racine du dépôt local (à renouveler après modification des applications), se référer au [README](../README.md).
 
 Démarrage et arrêt, depuis `zshop-deployment/docker` :
 
@@ -382,13 +379,12 @@ Depuis `zshop-deployment/` :
 
 `start-zshop-local.sh` sélectionne explicitement `docker-compose-local.yaml` avec `-f`. Séquence :
 
-1. Vérification de `curl`, des ports HTTP libres (9001 à 9004) et de l'absence de CDC déjà en cours d'exécution.
-2. Démarrage de PostgreSQL, ZooKeeper et Kafka (`up -d --wait --wait-timeout 120`), puis contrôle TCP des ports 5432, 2181 et 9092 (120 s par attente).
-3. Lancement en arrière-plan des quatre `bootRun` ; PID enregistrés dans `.pids/`, logs dans les projets (`bootRun.log`).
-4. Attente du HTTP 200 des quatre endpoints readiness (180 s par application, requêtes curl bornées à 5 s).
-5. Démarrage du CDC avec le même fichier Compose.
+1. Vérification de `curl`, des ports HTTP libres (9000 à 9004 dans le script global) et de l'absence de CDC déjà en cours d'exécution.
+2. PostgreSQL, ZooKeeper et Kafka sont démarrés (`up -d --wait --wait-timeout 120`), puis leurs ports TCP (5432, 2181 et 9092) sont contrôlés (120 s par attente).
+3. Les microservices Spring Boot sont lancés en arrière-plan avec `bootRun` ; les PID sont enregistrés dans `.pids/` et les logs dans les projets (`bootRun.log`).
+4. Le script attend la réponse HTTP 200 des endpoints readiness (180 s par application, requêtes curl bornées à 5 s) avant de démarrer le CDC Eventuate depuis le même fichier Compose. Le script global attend également la réponse de la readiness de `zshop-edge`.
 
-`stop-zshop-local.sh` envoie un signal aux PID enregistrés, supprime les logs, exécute systématiquement `docker compose -f "$COMPOSE_FILE" down -v` et nettoie `.pids/`.
+Le script d'arrêt envoie un signal d'arrêt aux PID enregistrés et supprime les logs, arrête l'infrastructure avec `docker compose -f "$COMPOSE_FILE" down -v` et nettoie `.pids/`. Les procédures globales et les spécificités de la gateway figurent dans le [README](../README.md) et le [cadre de référence API Gateway](./ZSHOP_CADRE_DE_REFERENCE_GATEWAY.md).
 
 ### 7.5. Cycle de vie des données
 
@@ -402,7 +398,7 @@ Le dimensionnement est adapté à un environnement de développement
 et de démonstration sous Windows 11 Pro, WSL 2 (Ubuntu) et Docker Desktop,
 sur une machine disposant de 16 Go de RAM.
 
-#### Limites mémoire des conteneurs
+#### Limites mémoire des conteneurs - périmètre saga
 
 Les limites sont déclarées dans les fichiers Compose via
 `deploy.resources.limits.memory`.
@@ -452,6 +448,7 @@ Le graceful shutdown du serveur HTTP repose sur le comportement
 par défaut de Spring Boot 3.5.14.
 
 ## 8. Tests et non-régression
+Les tests peuvent également être exécutés via la gateway **zshop-edge** ; se référer au [README](../README.md).
 
 ### Tests Java présents dans le dépôt
 

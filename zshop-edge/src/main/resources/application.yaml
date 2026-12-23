@@ -1,0 +1,69 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: zshop-edge
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: catalog-route
+              uri: ${CATALOG_MANAGEMENT_URL:http://localhost:9001}
+              predicates:
+                - Path=/items,/items/**
+                - Method=GET
+
+            - id: catalog-create-route
+              uri: ${CATALOG_MANAGEMENT_URL:http://localhost:9001}
+              predicates:
+                - Path=/items
+                - Method=POST
+              #filtre pour réécrire l'entête location afin de masquer l'adresse du service aval qui retourne une réponse contenant location
+              # seule route dont le service aval retourne explicitement un entête location référençant l'URI de la ressource créée
+              filters:
+                - RewriteLocationResponseHeader=NEVER_STRIP,Location
+
+            - id: catalog-update-route
+              uri: ${CATALOG_MANAGEMENT_URL:http://localhost:9001}
+              predicates:
+                - Path=/items/{itemId}
+                - Method=PATCH
+
+
+            - id: checkout-route
+              uri: ${CHECKOUT_ORCHESTRATOR_URL:http://localhost:9002}
+              predicates:
+                - Path=/checkouts
+                - Method=POST
+
+            - id: order-route
+              uri: ${ORDER_PLACEMENT_URL:http://localhost:9004}
+              predicates:
+                - Path=/orders/**
+                - Method=GET
+
+            - id: payment-route
+              uri: ${PAYMENT_PROCESSING_URL:http://localhost:9003}
+              predicates:
+                - Path=/payments/by-checkout/{checkoutId}
+                - Method=GET
+
+            - id: payment-webhook-route
+              uri: ${PAYMENT_PROCESSING_URL:http://localhost:9003}
+              predicates:
+                - Path=/payments/{paymentId}/webhook
+                - Method=POST
+
+#Depuis Spring Boot 4, les groupes de santé liveness et readiness sont activés par défaut. pas besoin d'activer explicitement.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,gateway
+  # L'actuator Gateway n'est pas accessible par défaut
+  endpoint:
+    # Activation de l'actuator en lecture seule pour interdire la possibilité de modifier les routes
+    gateway:
+      access: read-only

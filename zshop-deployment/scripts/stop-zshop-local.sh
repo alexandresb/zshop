@@ -32,6 +32,9 @@ stop_service() {
 
 echo "=== Arrêt des services Spring Boot ==="
 
+stop_service "zshop-edge.pid" \
+             "Edge"
+
 stop_service "order-placement.pid" \
              "Order Placement"
 
@@ -51,6 +54,7 @@ rm -f "$ROOT_DIR/zshop-order-placement/bootRun.log"
 rm -f "$ROOT_DIR/zshop-catalog-management/bootRun.log"
 rm -f "$ROOT_DIR/zshop-checkout-orchestrator/bootRun.log"
 rm -f "$ROOT_DIR/zshop-payment-processing/bootRun.log"
+rm -f "$ROOT_DIR/zshop-edge/bootRun.log"
 
 echo
 echo "=== Arrêt des containers Docker et suppression des volumes ==="
